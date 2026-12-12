@@ -25,10 +25,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -56,9 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,11 +68,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
@@ -79,23 +82,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.co.androdevjik.learningkmp.uiux.AnimatedNeonBorderButton
+import id.co.androdevjik.learningkmp.uiux.AuroraGlassCard3D
+import id.co.androdevjik.learningkmp.uiux.ColorThemeHarmonyLab
+import id.co.androdevjik.learningkmp.uiux.FluidFloatingBottomNav
+import id.co.androdevjik.learningkmp.uiux.GoodVsBadUiComparison
+import id.co.androdevjik.learningkmp.uiux.MorphingSearchPill
+import id.co.androdevjik.learningkmp.uiux.MotionCurveVisualizer
+import id.co.androdevjik.learningkmp.uiux.SharedElementHeroGallery
+import id.co.androdevjik.learningkmp.uiux.SlideToConfirmPill
+import id.co.androdevjik.learningkmp.uiux.SwipeableCardDeck
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * =========================================================================
  * 1. MICRO-INTERACTIONS & SPRING PHYSICS
  * =========================================================================
- * Rahasia UI yang terasa "hidup" dan "taktil" seperti di iOS / Material 3 Expressive
- * adalah penggunaan Physics-based animation (Spring) dibandingkan durasi linear kaku (Tween).
  */
 
-/**
- * Kartu interaktif dengan efek tekan mengecil (Scale on Press) menggunakan Spring.
- * Menggunakan Modifier.graphicsLayer agar transformasi berjalan langsung di GPU
- * tanpa memicu relayout/recomposition CPU (Smooth 60/120 FPS).
- */
 @Composable
 fun BouncyInteractiveCard(
     title: String,
@@ -107,17 +115,12 @@ fun BouncyInteractiveCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    // Animasi scale dengan spring fisika
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.94f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = dampingRatio,
-            stiffness = stiffness
-        ),
+        animationSpec = spring(dampingRatio = dampingRatio, stiffness = stiffness),
         label = "CardPressScale"
     )
 
-    // Animasi elevasi kartu saat ditekan
     val elevation by animateDpAsState(
         targetValue = if (isPressed) 2.dp else 8.dp,
         animationSpec = spring(dampingRatio = dampingRatio, stiffness = stiffness),
@@ -133,13 +136,11 @@ fun BouncyInteractiveCard(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = null, // Custom visual feedback via scale
+                indication = null,
                 onClick = onClick
             ),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF1E2230)
-        ),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2230)),
         elevation = CardDefaults.cardElevation(defaultElevation = elevation)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -192,9 +193,6 @@ fun BouncyInteractiveCard(
     }
 }
 
-/**
- * Custom Toggle Switch dengan animasi sliding pill dan color morphing.
- */
 @Composable
 fun FluidToggleSwitch(
     checked: Boolean,
@@ -202,24 +200,18 @@ fun FluidToggleSwitch(
     dampingRatio: Float,
     stiffness: Float
 ) {
-    // Animasi perpindahan posisi pill horizontal
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 28.dp else 2.dp,
-        animationSpec = spring(
-            dampingRatio = dampingRatio,
-            stiffness = stiffness
-        ),
+        animationSpec = spring(dampingRatio = dampingRatio, stiffness = stiffness),
         label = "ToggleThumbOffset"
     )
 
-    // Animasi morphing warna background
     val trackColor by animateColorAsState(
         targetValue = if (checked) Color(0xFF10B981) else Color(0xFF334155),
         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "ToggleTrackColor"
     )
 
-    // Animasi peregangan thumb (squash & stretch) saat bergerak
     val thumbWidth by animateDpAsState(
         targetValue = 24.dp,
         animationSpec = spring(dampingRatio = dampingRatio, stiffness = stiffness),
@@ -247,9 +239,6 @@ fun FluidToggleSwitch(
     }
 }
 
-/**
- * Like Button dengan efek detak jantung (Heartbeat Multi-phase Bounce)
- */
 @Composable
 fun HeartbeatLikeButton(
     isLiked: Boolean,
@@ -265,7 +254,6 @@ fun HeartbeatLikeButton(
             .background(if (isLiked) Color(0xFFEF4444).copy(alpha = 0.15f) else Color(0xFF1E293B))
             .clickable {
                 onToggle()
-                // Choreography animasi: Membesar cepat (1.35x), lalu membal ke 1.0f
                 scope.launch {
                     scale.snapTo(0.75f)
                     scale.animateTo(
@@ -297,10 +285,6 @@ fun HeartbeatLikeButton(
     }
 }
 
-/**
- * Modern Shimmer Skeleton Loading Effect
- * Menggunakan rememberInfiniteTransition untuk animasi linear sweep gradient tanpa beban memori.
- */
 @Composable
 fun ShimmerSkeletonLoader() {
     val transition = rememberInfiniteTransition(label = "ShimmerLoop")
@@ -370,14 +354,10 @@ fun ShimmerSkeletonLoader() {
 
 /**
  * =========================================================================
- * 2. EXPANDABLE CARD & STAGGERED ENTRANCE
+ * 2. EXPANDABLE CARD & DYNAMIC COUNTER
  * =========================================================================
  */
 
-/**
- * Kartu Expandable yang mulus menggunakan Modifier.animateContentSize()
- * dan rotasi panah chevron dengan animateFloatAsState.
- */
 @Composable
 fun ExpandableDetailCard(
     title: String,
@@ -386,7 +366,6 @@ fun ExpandableDetailCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    // Rotasi panah dari 0° sampai 180°
     val rotationAngle by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(
@@ -399,7 +378,6 @@ fun ExpandableDetailCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            // KUNCI: animateContentSize otomatis menghitung perubahan tinggi layout dengan spring
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -423,7 +401,6 @@ fun ExpandableDetailCard(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                // Panah indikator rotasi
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -472,71 +449,6 @@ fun ExpandableDetailCard(
     }
 }
 
-/**
- * =========================================================================
- * 3. ANIMATED CONTENT & DYNAMIC TAB SELECTOR
- * =========================================================================
- */
-
-/**
- * Animated Pill Tab Bar dengan fluid sliding indicator menggunakan animateDpAsState
- */
-@Composable
-fun FluidTabSelector(
-    tabs: List<String>,
-    selectedIndex: Int,
-    onTabSelected: (Int) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF111827))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        tabs.forEachIndexed { index, title ->
-            val isSelected = selectedIndex == index
-
-            val backgroundColor by animateColorAsState(
-                targetValue = if (isSelected) Color(0xFF4F46E5) else Color.Transparent,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "TabBgColor"
-            )
-
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) Color.White else Color(0xFF94A3B8),
-                animationSpec = tween(200),
-                label = "TabTextColor"
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(backgroundColor)
-                    .clickable { onTabSelected(index) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = title,
-                    color = textColor,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
-/**
- * Odometer-style Animated Number Counter
- * Menggunakan AnimatedContent untuk efek angka bergeser ke atas/bawah secara dinamis.
- */
 @Composable
 fun AnimatedStatCounter(
     value: Int,
@@ -556,17 +468,14 @@ fun AnimatedStatCounter(
             Text(text = "Dynamic Odometer Counter", color = Color(0xFF94A3B8), fontSize = 13.sp)
             Spacer(modifier = Modifier.height(4.dp))
 
-            // AnimatedContent dengan arah transisi vertikal
             AnimatedContent(
                 targetState = value,
                 transitionSpec = {
                     if (targetState > initialState) {
-                        // Menambah: Masuk dari bawah, keluar ke atas
                         (slideInVertically { height -> height } + fadeIn()).togetherWith(
                             slideOutVertically { height -> -height } + fadeOut()
                         )
                     } else {
-                        // Mengurang: Masuk dari atas, keluar ke bawah
                         (slideInVertically { height -> -height } + fadeIn()).togetherWith(
                             slideOutVertically { height -> height } + fadeOut()
                         )
@@ -612,15 +521,10 @@ fun AnimatedStatCounter(
 
 /**
  * =========================================================================
- * 4. GESTURE & PHYSICS INTERACTION (DRAGGABLE SNAP-BACK CARD)
+ * 3. GESTURE & PHYSICS INTERACTION (DRAGGABLE SNAP-BACK CARD)
  * =========================================================================
  */
 
-/**
- * Kartu Fisika Interaktif:
- * Bisa di-drag bebas dengan gestur pointerInput.
- * Ketika dilepas, otomatis kembali ke tengah dengan efek pegas elastis (Spring Physics).
- */
 @Composable
 fun PhysicsDraggableCard(
     dampingRatio: Float,
@@ -639,7 +543,6 @@ fun PhysicsDraggableCard(
             .border(1.dp, Color(0xFF334155), RoundedCornerShape(20.dp)),
         contentAlignment = Alignment.Center
     ) {
-        // Panduan di background
         Text(
             text = "Tarik kartu ke mana saja lalu lepas!\nKartu akan membal dengan hukum pegas fisika.",
             color = Color(0xFF475569),
@@ -657,7 +560,6 @@ fun PhysicsDraggableCard(
                     )
                 }
                 .graphicsLayer {
-                    // Berikan tilt/kemiringan dinamis mengikuti drag X
                     rotationZ = (offsetX.value * 0.05f).coerceIn(-25f, 25f)
                 }
                 .size(170.dp, 100.dp)
@@ -671,7 +573,6 @@ fun PhysicsDraggableCard(
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragEnd = {
-                            // Lepaskan: Snap back ke posisi (0, 0) dengan Spring
                             scope.launch {
                                 launch {
                                     offsetX.animateTo(
@@ -719,23 +620,394 @@ fun PhysicsDraggableCard(
 
 /**
  * =========================================================================
- * 5. MAIN SHOWCASE SCREEN
+ * 4. STAGGERED ENTRANCE & INTERACTIVE LIST (MATERI BARU)
  * =========================================================================
  */
+
+data class StaggeredItemData(
+    val id: Int,
+    val title: String,
+    val subtitle: String,
+    val tag: String,
+    val accentColor: Color
+)
+
+@Composable
+fun StaggeredItemCard(
+    item: StaggeredItemData,
+    index: Int,
+    onDelete: () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+
+    // Delay bertingkat berdasarkan indeks (Staggering effect)
+    LaunchedEffect(Unit) {
+        delay(index * 60L)
+        visible = true
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(250)) + slideInVertically(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            initialOffsetY = { 50 }
+        ),
+        exit = fadeOut(tween(150)) + shrinkVertically(spring(Spring.DampingRatioNoBouncy))
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2230))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(item.accentColor)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = item.subtitle,
+                            color = Color(0xFF94A3B8),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(item.accentColor.copy(alpha = 0.15f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = item.tag,
+                        color = item.accentColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StaggeredListSection() {
+    var triggerKey by remember { mutableIntStateOf(0) }
+    val initialItems = remember {
+        listOf(
+            StaggeredItemData(1, "Kotlin Multiplatform Core", "Logika domain bersama di commonMain", "KMP", Color(0xFF6366F1)),
+            StaggeredItemData(2, "Compose Multiplatform UI", "100% kode UI deklaratif untuk Android & iOS", "UI", Color(0xFF38BDF8)),
+            StaggeredItemData(3, "Ktor Server Asynchronous", "Backend ringan berbasis coroutines Netty", "SERVER", Color(0xFF10B981)),
+            StaggeredItemData(4, "Hardware Accelerated GPU", "graphicsLayer render tanpa relayout 120 FPS", "PERF", Color(0xFFF59E0B)),
+            StaggeredItemData(5, "Spring Physics Engine", "Animasi elastis alami yang bisa diinterupsi", "PHYSICS", Color(0xFFEC4899))
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Cascading Staggered Entrance",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF3730A3))
+                    .clickable { triggerKey++ }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "🔄 Putar Ulang",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Text(
+            text = "Elemen muncul berurutan dengan delay terhuyung (index * 60ms). Efek ini sangat digemari di aplikasi modern saat screen pertama kali dibuka.",
+            color = Color(0xFF94A3B8),
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        key(triggerKey) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                initialItems.forEachIndexed { index, item ->
+                    StaggeredItemCard(
+                        item = item,
+                        index = index,
+                        onDelete = {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * =========================================================================
+ * 5. CANVAS, RADIAL GAUGE & RADAR PULSE (MATERI BARU)
+ * =========================================================================
+ */
+
+@Composable
+fun CanvasRadialGauge(
+    targetPercent: Float,
+    modifier: Modifier = Modifier
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetPercent,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "GaugeProgress"
+    )
+
+    Box(
+        modifier = modifier.size(150.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(140.dp)) {
+            val strokeWidth = 14.dp.toPx()
+
+            // Background Track Arc
+            drawArc(
+                color = Color(0xFF1E293B),
+                startAngle = 135f,
+                sweepAngle = 270f,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+
+            // Animated Gradient Arc
+            drawArc(
+                brush = Brush.sweepGradient(
+                    listOf(
+                        Color(0xFF6366F1),
+                        Color(0xFFEC4899),
+                        Color(0xFF38BDF8),
+                        Color(0xFF6366F1)
+                    )
+                ),
+                startAngle = 135f,
+                sweepAngle = 270f * animatedProgress,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "${(animatedProgress * 100).roundToInt()}%",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = "Performance",
+                color = Color(0xFF38BDF8),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun RadarSonarEffect() {
+    val transition = rememberInfiniteTransition(label = "RadarPulse")
+
+    val pulse1 by transition.animateFloat(
+        initialValue = 0.15f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "RadarWave1"
+    )
+
+    val alpha1 by transition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 0.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "RadarAlpha1"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF0F172A)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(160.dp)) {
+            val maxRadius = size.minDimension / 2f
+
+            // Outer pulse circle
+            drawCircle(
+                color = Color(0xFF38BDF8).copy(alpha = alpha1),
+                radius = maxRadius * pulse1,
+                style = Stroke(width = 3.dp.toPx())
+            )
+
+            // Mid static rings
+            drawCircle(
+                color = Color(0xFF1E293B),
+                radius = maxRadius * 0.7f,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            drawCircle(
+                color = Color(0xFF1E293B),
+                radius = maxRadius * 0.4f,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+
+            // Center beacon point
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFF38BDF8), Color(0xFF4F46E5))
+                ),
+                radius = 16.dp.toPx()
+            )
+        }
+
+        Text(
+            text = "Radar Pulse via Canvas & InfiniteTransition",
+            color = Color(0xFF94A3B8),
+            fontSize = 11.sp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        )
+    }
+}
+
+/**
+ * =========================================================================
+ * 6. SCROLLABLE TAB SELECTOR & MAIN SCREEN
+ * =========================================================================
+ */
+
+@Composable
+fun FluidTabSelector(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onTabSelected: (Int) -> Unit
+) {
+    val scrollState = rememberScrollState()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF111827))
+            .horizontalScroll(scrollState)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        tabs.forEachIndexed { index, title ->
+            val isSelected = selectedIndex == index
+
+            val backgroundColor by animateColorAsState(
+                targetValue = if (isSelected) Color(0xFF4F46E5) else Color.Transparent,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "TabBgColor"
+            )
+
+            val textColor by animateColorAsState(
+                targetValue = if (isSelected) Color.White else Color(0xFF94A3B8),
+                animationSpec = tween(200),
+                label = "TabTextColor"
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(backgroundColor)
+                    .clickable { onTabSelected(index) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    color = textColor,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun AnimationShowcaseScreen() {
-    val tabs = listOf("Micro & Springs", "Cards & Content", "Physics & Drag")
+    val tabs = listOf(
+        "Micro & Springs",
+        "Cards & Content",
+        "Physics & Drag",
+        "Staggered & List",
+        "Canvas & Radar",
+        "Glass & 3D",
+        "Gestures & Morph",
+        "Hero & Nav",
+        "UI/UX Lab",
+        "Particles & Wave"
+    )
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showTuner by remember { mutableStateOf(false) }
 
-    // State untuk kontrol Tuning Pegas secara Live
     var dampingRatio by remember { mutableFloatStateOf(Spring.DampingRatioMediumBouncy) }
     var stiffness by remember { mutableFloatStateOf(Spring.StiffnessMedium) }
 
-    // State untuk demo interaksi
     var isSwitchOn by remember { mutableStateOf(true) }
     var isLiked by remember { mutableStateOf(false) }
     var counterValue by remember { mutableIntStateOf(42) }
     var clickCount by remember { mutableIntStateOf(0) }
+    var gaugeValue by remember { mutableFloatStateOf(0.85f) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -744,7 +1016,7 @@ fun AnimationShowcaseScreen() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             // Header
             Row(
@@ -752,107 +1024,134 @@ fun AnimationShowcaseScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Compose Multiplatform",
                         color = Color(0xFF818CF8),
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
                     Text(
-                        text = "Smooth UI Animations",
+                        text = "Animation & UI/UX Lab",
                         color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF1E293B))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "120 FPS Ready",
-                        color = Color(0xFF34D399),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (showTuner) Color(0xFF4F46E5) else Color(0xFF1E293B))
+                            .clickable { showTuner = !showTuner }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (showTuner) "⚙️ Tutup" else "⚙️ Tuner",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF1E293B))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "120 FPS",
+                            color = Color(0xFF34D399),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Tab Selector
+            // Scrollable Pill Tab Selector
             FluidTabSelector(
                 tabs = tabs,
                 selectedIndex = selectedTab,
                 onTabSelected = { selectedTab = it }
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Live Physics Tuning Panel
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF151B2B))
+            // Collapsible Live Physics Tuning Panel
+            AnimatedVisibility(
+                visible = showTuner,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
+                Column {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF151B2B))
                     ) {
-                        Text(
-                            text = "⚙️ Live Spring Tuner",
-                            color = Color(0xFFE2E8F0),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Damping: ${(dampingRatio * 10).roundToInt() / 10f} | Stiff: ${stiffness.roundToInt()}",
-                            color = Color(0xFF38BDF8),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "⚙️ Live Spring Tuner",
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Damping: ${(dampingRatio * 10).roundToInt() / 10f} | Stiff: ${stiffness.roundToInt()}",
+                                    color = Color(0xFF38BDF8),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = "Damping Ratio (Tingkat Pantulan / Bounciness)",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp
+                            )
+                            Slider(
+                                value = dampingRatio,
+                                onValueChange = { dampingRatio = it },
+                                valueRange = 0.2f..1.2f,
+                                modifier = Modifier.height(30.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = "Stiffness (Kecepatan Reaksi Pegas)",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.sp
+                            )
+                            Slider(
+                                value = stiffness,
+                                onValueChange = { stiffness = it },
+                                valueRange = 50f..1500f,
+                                modifier = Modifier.height(30.dp)
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Damping Ratio (Tingkat Pantulan / Bounciness)",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp
-                    )
-                    Slider(
-                        value = dampingRatio,
-                        onValueChange = { dampingRatio = it },
-                        valueRange = 0.2f..1.2f,
-                        modifier = Modifier.height(30.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "Stiffness (Kecepatan Reaksi Pegas)",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp
-                    )
-                    Slider(
-                        value = stiffness,
-                        onValueChange = { stiffness = it },
-                        valueRange = 50f..1500f,
-                        modifier = Modifier.height(30.dp)
-                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Body Content sesuai Tab
+            // Body Content per Tab
             Box(modifier = Modifier.weight(1f)) {
                 AnimatedContent(
                     targetState = selectedTab,
@@ -1047,6 +1346,182 @@ fun AnimationShowcaseScreen() {
                                             )
                                         }
                                     }
+                                }
+                            }
+                            3 -> {
+                                item {
+                                    Text(
+                                        text = "4. Staggered Entrance & Choreography",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    StaggeredListSection()
+                                }
+                            }
+                            4 -> {
+                                item {
+                                    Text(
+                                        text = "5. Canvas Drawing & Vector Animations",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2230))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(18.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = "Animated Radial Gauge (Canvas)",
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp
+                                            )
+                                            Spacer(modifier = Modifier.height(16.dp))
+
+                                            CanvasRadialGauge(targetPercent = gaugeValue)
+
+                                            Spacer(modifier = Modifier.height(16.dp))
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                listOf(0.25f, 0.50f, 0.85f, 1.0f).forEach { pct ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(
+                                                                if (gaugeValue == pct) Color(0xFF4F46E5) else Color(0xFF334155)
+                                                            )
+                                                            .clickable { gaugeValue = pct }
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${(pct * 100).toInt()}%",
+                                                            color = Color.White,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                item {
+                                    RadarSonarEffect()
+                                }
+                            }
+                            5 -> {
+                                item {
+                                    Text(
+                                        text = "6. Glassmorphism, Aurora Mesh & 3D Tilt",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    AuroraGlassCard3D(
+                                        dampingRatio = dampingRatio,
+                                        stiffness = stiffness
+                                    )
+                                }
+                                item {
+                                    AnimatedNeonBorderButton()
+                                }
+                            }
+                            6 -> {
+                                item {
+                                    Text(
+                                        text = "7. Interactive Gestures & Morphing UI",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    SlideToConfirmPill(
+                                        dampingRatio = dampingRatio,
+                                        stiffness = stiffness
+                                    )
+                                }
+                                item {
+                                    SwipeableCardDeck(
+                                        dampingRatio = dampingRatio,
+                                        stiffness = stiffness
+                                    )
+                                }
+                                item {
+                                    MorphingSearchPill(
+                                        dampingRatio = dampingRatio,
+                                        stiffness = stiffness
+                                    )
+                                }
+                            }
+                            7 -> {
+                                item {
+                                    Text(
+                                        text = "8. Shared Element Hero & Floating Nav",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    SharedElementHeroGallery()
+                                }
+                                item {
+                                    FluidFloatingBottomNav(
+                                        dampingRatio = dampingRatio,
+                                        stiffness = stiffness
+                                    )
+                                }
+                            }
+                            8 -> {
+                                item {
+                                    Text(
+                                        text = "9. UI/UX Principles & Motion Curve Lab",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    MotionCurveVisualizer()
+                                }
+                                item {
+                                    GoodVsBadUiComparison()
+                                }
+                                item {
+                                    ColorThemeHarmonyLab()
+                                }
+                            }
+                            9 -> {
+                                item {
+                                    Text(
+                                        text = "10. Particle Celebrations & Waveforms",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                item {
+                                    ConfettiCelebrationCard()
+                                }
+                                item {
+                                    AudioEqualizerVisualizer()
                                 }
                             }
                         }
